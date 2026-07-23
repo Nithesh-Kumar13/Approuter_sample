@@ -1,0 +1,120 @@
+_schema-version: 3.3.0
+ID: Map1
+description: A simple CAP project.
+version: 1.0.0
+modules:
+- name: Map1-srv
+  type: nodejs
+  path: gen/srv
+  requires:
+  - name: Map1-auth
+  provides:
+  - name: srv-api
+    properties:
+      srv-url: ${default-url}
+  parameters:
+    buildpack: nodejs_buildpack
+    instances: 1
+  build-parameters:
+    builder: npm-ci
+- name: Map1-destination-content
+  type: com.sap.application.content
+  requires:
+  - name: Map1-destination-service
+    parameters:
+      content-target: true
+  - name: Map1_html_repo_host
+    parameters:
+      service-key:
+        name: Map1_html_repo_host-key
+  - name: Map1-auth
+    parameters:
+      service-key:
+        name: Map1-auth-key
+  parameters:
+    content:
+      instance:
+        destinations:
+        - Name: Project_Map1_html_repo_host
+          ServiceInstanceName: Map1-html5-app-host-service
+          ServiceKeyName: Map1_html_repo_host-key
+          sap.cloud.service: Project
+        - Authentication: OAuth2UserTokenExchange
+          Name: Project_Map1_auth
+          ServiceInstanceName: Map1-auth
+          ServiceKeyName: Map1-auth-key
+          sap.cloud.service: Project
+        existing_destinations_policy: ignore
+  build-parameters:
+    no-source: true
+- name: Map1-app-content
+  type: com.sap.application.content
+  path: .
+  requires:
+  - name: Map1_html_repo_host
+    parameters:
+      content-target: true
+  build-parameters:
+    build-result: resources
+    requires:
+    - artifacts:
+      - project1.zip
+      name: project1
+      target-path: resources/
+- name: project1
+  type: html5
+  path: app/project1
+  build-parameters:
+    build-result: dist
+    builder: custom
+    commands:
+    - npm install
+    - npm run build:cf
+    supported-platforms: []
+resources:
+- name: Map1-auth
+  type: org.cloudfoundry.managed-service
+  parameters:
+    config:
+      oauth2-configuration:
+        credential-types:
+        - binding-secret
+        - x509
+      tenant-mode: dedicated
+      xsappname: Map1-${org}-${space}
+    path: ./xs-security.json
+    service: xsuaa
+    service-plan: application
+- name: Map1-destination-service
+  type: org.cloudfoundry.managed-service
+  parameters:
+    config:
+      HTML5Runtime_enabled: true
+      init_data:
+        instance:
+          destinations:
+          - Authentication: NoAuthentication
+            Name: ui5
+            ProxyType: Internet
+            Type: HTTP
+            URL: https://ui5.sap.com
+          existing_destinations_policy: update
+      version: 1.0.0
+    service: destination
+    service-name: Map1-destination-service
+    service-plan: lite
+- name: Map1_html_repo_host
+  type: org.cloudfoundry.managed-service
+  parameters:
+    service: html5-apps-repo
+    service-name: Map1-html5-app-host-service
+    service-plan: app-host
+parameters:
+  deploy_mode: html5-repo
+  enable-parallel-deployments: true
+build-parameters:
+  before-all:
+  - builder: custom
+    commands:
+    - npm ci
+    - npx cds build --production
